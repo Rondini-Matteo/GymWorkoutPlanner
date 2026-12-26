@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#161616" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>Gym Workout Planner</title>
+<style>
+:root{
+  --bg:#161616; --bg2:#1f1f1f; --card:#1f1f1f; --card2:#2a2a2a;
+  --txt:#f4f4f5; --muted:#9b9ba3; --acc:#ff7a1a; --acc-soft:rgba(255,122,26,.12);
+  --danger:#ff5252; --sup:#ffb066;
+  --line:#2e2e2e; --radius:20px;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+body{margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; font-size:16px}
+button{font:inherit; cursor:pointer; border:none; border-radius:999px; background:var(--card2); color:var(--txt); padding:10px 16px; min-height:44px; transition:background .15s, transform .1s}
+button:active{transform:scale(.97)}
+button.primary{background:var(--acc); color:#161616; font-weight:700}
+button.ghost{background:transparent; color:var(--muted)}
+button.danger{background:transparent; color:var(--danger)}
+input,select{font:inherit; background:var(--bg2); color:var(--txt); border:1px solid var(--line); border-radius:14px; padding:10px 12px; min-height:44px; width:100%}
+input:focus,select:focus{outline:2px solid var(--acc); outline-offset:-1px}
+header{position:sticky; top:0; background:rgba(22,22,22,.92); backdrop-filter:blur(8px); z-index:10; padding:16px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:8px}
+h1{font-size:20px; margin:0; font-weight:800; letter-spacing:.3px}
+dialog h2{font-size:17px; margin:0 0 10px; font-weight:800}
+main{padding:16px; padding-bottom:130px}
+.card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:12px}
+.row{display:flex; gap:8px; align-items:center}
+.wrap{flex-wrap:wrap}
+.muted{color:var(--muted); font-size:13px}
+.spread{justify-content:space-between}
+select.tabs{margin-bottom:12px; border-radius:999px; padding-left:16px; font-weight:600}
+.divider{height:1px; background:var(--line); margin:4px 0 16px; border:none}
+.exercise{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:12px}
+.exercise.superset{border:1.5px solid var(--sup); background:linear-gradient(180deg, var(--acc-soft), var(--card) 60%)}
+.superset-label{color:var(--sup); font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px}
+.sets{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+.set-chip{border:2px solid var(--line); border-radius:14px; padding:9px 12px; min-width:58px; text-align:center; font-weight:700; cursor:pointer; user-select:none}
+.set-chip.done{border-color:var(--acc); color:var(--acc); background:var(--acc-soft)}
+.small-btn{min-height:38px; padding:7px 13px; font-size:13px}
+dialog{background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:24px; padding:22px; width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.field{margin:10px 0}
+.field label{display:block; font-size:13px; color:var(--muted); margin-bottom:5px; font-weight:600}
+/* Fixed timer at bottom */
+#timerBar{position:fixed; left:0; right:0; bottom:0; background:#111111; border-top:2px solid var(--acc); border-radius:24px 24px 0 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); display:none; z-index:20; box-shadow:0 -8px 30px rgba(0,0,0,.5)}
+#timerBar .time{font-size:42px; font-weight:800; text-align:center; font-variant-numeric:tabular-nums; color:var(--acc)}
+#timerBar.active{display:block}
+#timerBar.finished .time{color:var(--acc)}
+#timerBar .progress>div{background:var(--acc)}
+.progress{height:6px; background:var(--card2); border-radius:3px; overflow:hidden; margin:10px 0}
+.progress>div{height:100%; background:var(--acc); border-radius:3px; transition:width 1s linear}
+.modal-actions{display:flex; gap:8px; margin-top:18px}
+.modal-actions button{flex:1}
+
+/* Day progress bar */
+.day-progress-card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:12px}
+.day-progress-count{font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; margin-bottom:10px}
+.day-progress-bar{height:10px; background:var(--card2); border-radius:5px; overflow:hidden}
+.day-progress-fill{height:100%; background:linear-gradient(90deg, var(--acc), #ff9a4a); border-radius:5px; transition:width .3s ease}
+.day-progress-fill.complete{background:linear-gradient(90deg, #22c55e, #4ade80)}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏋️ <span data-i18n="appTitle">Gym Workout Planner</span></h1>
+  <div class="row">
+    <button class="ghost small-btn" onclick="exportJSON()" data-i18n-title="exportBackup" data-i18n-aria-label="exportBackup" title="Export backup" aria-label="Export backup">⬇︎</button>
+    <button class="ghost small-btn" onclick="document.getElementById('importFile').click()" data-i18n-title="importBackup" data-i18n-aria-label="importBackup" title="Import backup" aria-label="Import backup">⬆︎</button>
+    <button class="ghost small-btn" onclick="openSettings()" data-i18n-title="settings" data-i18n-aria-label="settings" title="Settings" aria-label="Settings">⚙︎</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+  </div>
+</header>
+<main id="app"></main>
+
+<!-- Timer bar -->
+<div id="timerBar">
+  <div class="muted" id="timerLabel" style="text-align:center">Rest</div>
+  <div class="time" id="timerTime">1:00</div>
+  <div class="progress"><div id="timerProg" style="width:100%"></div></div>
+  <div class="row" style="margin-top:8px">
+    <button style="flex:1" onclick="adjustTimer(15)">+15s</button>
+    <button style="flex:1" onclick="stopTimer()" data-i18n="skip">Skip</button>
+  </div>
+</div>
+
+<!-- Dialog: new/edit workout -->
+<dialog id="dlgWorkout">
+  <h2 id="dlgWTitle">New Workout</h2>
+  <div class="field"><label for="wName" data-i18n="workoutName">Workout Name</label><input id="wName" data-i18n-placeholder="workoutNamePlaceholder" placeholder="e.g. Push / Pull / Legs"></div>
+  <div class="modal-actions">
+    <button class="ghost" onclick="closeDlg('dlgWorkout')" data-i18n="cancel">Cancel</button>
+    <button class="primary" onclick="saveWorkout()" data-i18n="save">Save</button>
+  </div>
+</dialog>
+
+<!-- Dialog: new/edit exercise -->
+<dialog id="dlgExercise">
+  <h2 id="dlgETitle">New Exercise</h2>
+  <div class="field"><label for="eName" data-i18n="exerciseName">Exercise Name</label><input id="eName" data-i18n-placeholder="exerciseNamePlaceholder" placeholder="e.g. Bench Press"></div>
+  <div class="row">
+    <div class="field" style="flex:1"><label for="eSets" data-i18n="sets">Sets</label><input id="eSets" type="number" min="1" max="20" value="4"></div>
+    <div class="field" style="flex:1"><label for="eReps" data-i18n="reps">Reps</label><input id="eReps" data-i18n-placeholder="repsPlaceholder" placeholder="e.g. 10 or 8-12"></div>
+    <div class="field" style="flex:1"><label for="eLoad" data-i18n="load">Load (kg)</label><input id="eLoad" data-i18n-placeholder="loadPlaceholder" placeholder="opt."></div>
+  </div>
+  <div class="field"><label for="ePerSet" data-i18n="repsPerSet">Reps per set (opt., comma-separated)</label><input id="ePerSet" data-i18n-placeholder="repsPerSetPlaceholder" placeholder="e.g. 12,10,8,8"></div>
+  <div class="field"><label for="eRest" data-i18n="restSeconds">Rest in seconds (opt., empty = default)</label><input id="eRest" type="number" min="10" max="600" step="5" data-i18n-placeholder="restSecondsPlaceholder" placeholder="e.g. 60"></div>
+  <div class="modal-actions">
+    <button class="ghost" onclick="closeDlg('dlgExercise')" data-i18n="cancel">Cancel</button>
+    <button class="primary" onclick="saveExercise()" data-i18n="save">Save</button>
+  </div>
+</dialog>
+
+<!-- Dialog: settings -->
+<dialog id="dlgSettings">
+  <h2 data-i18n="settings">Settings</h2>
+  <div class="field"><label for="sRest" data-i18n="defaultRest">Default rest (seconds)</label><input id="sRest" type="number" min="10" max="600" step="5"></div>
+  <div class="field"><label for="sLang" data-i18n="language">Language</label>
+    <select id="sLang" onchange="changeLanguage(this.value)">
+      <option value="it">🇮🇹 Italiano</option>
+      <option value="en">🇬🇧 English</option>
+    </select>
+  </div>
+  <div class="modal-actions">
+    <button class="ghost" onclick="closeDlg('dlgSettings')" data-i18n="close">Close</button>
+    <button class="primary" onclick="saveSettings()" data-i18n="save">Save</button>
+  </div>
+</dialog>
+
+<script>
+// ---------- Translations ----------
+const TRANSLATIONS = {
+  it: {
+    appTitle: 'Gym Workout Planner',
+    exportBackup: 'Esporta backup',
+    importBackup: 'Importa backup',
+    settings: 'Impostazioni',
+    rest: 'Riposo',
+    skip: 'Salta',
+    newWorkout: 'Nuova scheda',
+    workoutName: 'Nome scheda',
+    workoutNamePlaceholder: 'es. Push / Pull / Legs',
+    cancel: 'Annulla',
+    save: 'Salva',
+    close: 'Chiudi',
+    newExercise: 'Nuovo esercizio',
+    exerciseName: 'Nome esercizio',
+    exerciseNamePlaceholder: 'es. Panca piana',
+    sets: 'Serie',
+    reps: 'Ripetizioni',
+    repsPlaceholder: 'es. 10 o 8-12',
+    load: 'Carico (kg)',
+    loadPlaceholder: 'opz.',
+    repsPerSet: 'Ripetizioni per serie (opz., separate da virgola)',
+    repsPerSetPlaceholder: 'es. 12,10,8,8',
+    restSeconds: 'Riposo in secondi (opz., vuoto = predefinito)',
+    restSecondsPlaceholder: 'es. 60',
+    defaultRest: 'Riposo predefinito (secondi)',
+    language: 'Lingua',
+    noWorkouts: 'Nessuna scheda. Creane una per iniziare.',
+    addFirstWorkout: '+ Nuova scheda',
+    rename: '✏︎ Rinomina',
+    renameWorkoutTitle: 'Rinomina scheda',
+    addDay: '+ Giorno',
+    duplicate: '⧉ Duplica',
+    finishWorkout: '✓ Termina allenamento',
+    delete: '🗑 Elimina',
+    setsCompleted: 'serie completate',
+    addExercise: '+ Esercizio',
+    renameDay: '✏︎ Rinomina giorno',
+    deleteDay: '🗑 Elimina giorno',
+    noExercises: 'Nessun esercizio. Aggiungine uno.',
+    superset: '⚡ Superserie',
+    removeFromSuperset: '↧ Rilascia',
+    addToSuperset: '⚡ In superserie',
+    editExerciseAria: 'Modifica esercizio',
+    deleteExerciseAria: 'Elimina esercizio',
+    setsLabel: 'serie',
+    restLabel: 'riposo',
+    default: 'predefinito',
+    day: 'Giorno',
+    copy: '(copia)',
+    noSetsToReset: 'Nessuna serie completata da resettare.',
+    finishWorkoutConfirm: 'Terminare l\'allenamento? Tutte le serie completate verranno azzerate.',
+    deleteWorkoutConfirm: 'Eliminare la scheda "{name}"?',
+    dayNamePrompt: 'Nome giorno:',
+    deleteDayConfirm: 'Eliminare questo giorno e i suoi esercizi?',
+    newExerciseTitle: 'Nuovo esercizio',
+    editExerciseTitle: 'Modifica esercizio',
+    supersetSetsError: 'Superserie: gli esercizi devono avere lo stesso numero di serie.',
+    deleteExerciseConfirm: 'Sei sicuro di eliminare l\'esercizio "{name}"?',
+    supersetSetsRestError: 'Superserie: gli esercizi devono avere lo stesso numero di serie e lo stesso riposo.',
+    supersetCompleted: 'Superserie completata!',
+    setLabel: 'Serie {n} · {name}',
+    restFinished: 'Riposo terminato! 💪',
+    backupImported: 'Backup importato!',
+    invalidFile: 'File non valido.',
+    // Demo data
+    demoWorkoutName: 'Full Body A/B/C',
+    demoDay1Name: 'Giorno 1 · Spinta',
+    demoDay2Name: 'Giorno 2 · Tiro',
+    demoDay3Name: 'Giorno 3 · Gambe',
+    demoExBenchPress: 'Panca piana',
+    demoExSquat: 'Squat',
+    demoExLunges: 'Lento avanti manubri',
+    demoExPullups: 'Trazioni',
+    demoExRow: 'Rematore bilanciere',
+    demoExCurls: 'Curl bicipiti',
+    demoExRdl: 'Stacco rumeno',
+    demoExLegPress: 'Leg press',
+    demoExCalf: 'Calf',
+  },
+  en: {
+    appTitle: 'Gym Workout Planner',
+    exportBackup: 'Export backup',
+    importBackup: 'Import backup',
+    settings: 'Settings',
+    rest: 'Rest',
+    skip: 'Skip',
+    newWorkout: 'New Workout',
+    workoutName: 'Workout Name',
+    workoutNamePlaceholder: 'e.g. Push / Pull / Legs',
+    cancel: 'Cancel',
+    save: 'Save',
+    close: 'Close',
+    newExercise: 'New Exercise',
+    exerciseName: 'Exercise Name',
+    exerciseNamePlaceholder: 'e.g. Bench Press',
+    sets: 'Sets',
+    reps: 'Reps',
+    repsPlaceholder: 'e.g. 10 or 8-12',
+    load: 'Load (kg)',
+    loadPlaceholder: 'opt.',
+    repsPerSet: 'Reps per set (opt., comma-separated)',
+    repsPerSetPlaceholder: 'e.g. 12,10,8,8',
+    restSeconds: 'Rest in seconds (opt., empty = default)',
+    restSecondsPlaceholder: 'e.g. 60',
+    defaultRest: 'Default rest (seconds)',
+    language: 'Language',
+    noWorkouts: 'No workouts. Create one to get started.',
+    addFirstWorkout: '+ New Workout',
+    rename: '✏︎ Rename',
+    renameWorkoutTitle: 'Rename Workout',
+    addDay: '+ Day',
+    duplicate: '⧉ Duplicate',
+    finishWorkout: '✓ Finish workout',
+    delete: '🗑 Delete',
+    setsCompleted: 'sets completed',
+    addExercise: '+ Exercise',
+    renameDay: '✏︎ Rename day',
+    deleteDay: '🗑 Delete day',
+    noExercises: 'No exercises. Add one.',
+    superset: '⚡ Superset',
+    removeFromSuperset: '↧ Release',
+    addToSuperset: '⚡ Add to superset',
+    editExerciseAria: 'Edit exercise',
+    deleteExerciseAria: 'Delete exercise',
+    setsLabel: 'sets',
+    restLabel: 'rest',
+    default: 'default',
+    day: 'Day',
+    copy: '(copy)',
+    noSetsToReset: 'No completed sets to reset.',
+    finishWorkoutConfirm: 'Finish workout? All completed sets will be reset.',
+    deleteWorkoutConfirm: 'Delete workout "{name}"?',
+    dayNamePrompt: 'Day name:',
+    deleteDayConfirm: 'Delete this day and its exercises?',
+    newExerciseTitle: 'New Exercise',
+    editExerciseTitle: 'Edit Exercise',
+    supersetSetsError: 'Superset: exercises must have the same number of sets.',
+    deleteExerciseConfirm: 'Are you sure you want to delete exercise "{name}"?',
+    supersetSetsRestError: 'Superset: exercises must have the same number of sets and rest time.',
+    supersetCompleted: 'Superset completed!',
+    setLabel: 'Set {n} · {name}',
+    restFinished: 'Rest finished! 💪',
+    backupImported: 'Backup imported!',
+    invalidFile: 'Invalid file.',
+    // Demo data
+    demoWorkoutName: 'Full Body A/B/C',
+    demoDay1Name: 'Day 1 · Push',
+    demoDay2Name: 'Day 2 · Pull',
+    demoDay3Name: 'Day 3 · Legs',
+    demoExBenchPress: 'Bench Press',
+    demoExSquat: 'Squat',
+    demoExLunges: 'Dumbbell Lunges',
+    demoExPullups: 'Pull-ups',
+    demoExRow: 'Barbell Row',
+    demoExCurls: 'Bicep Curls',
+    demoExRdl: 'Romanian Deadlift',
+    demoExLegPress: 'Leg Press',
+    demoExCalf: 'Calf Raise',
+  }
+};
+
+// ---------- State ----------
+const DEFAULT_SETTINGS = { rest: 90 };
+const LANG_KEY = 'gymPlansLang';
+const DATA_KEY = 'gymPlans';
+
+let currentLang = localStorage.getItem(LANG_KEY) || 'it';
+let db = load() || { workouts: [], settings: { ...DEFAULT_SETTINGS } };
+let current = 0; // active workout index
+let currentDay = 0; // active day index
+let editW = null, editE = null; // indices being edited
+
+// Helper to avoid repetition
+const $ = id => document.getElementById(id);
+const getEx = (di, ei) => db.workouts[current].days[di].exercises[ei];
+const persist = () => { save(); render(); };
+
+// ---------- i18n ----------
+function t(key, params) {
+  let str = (TRANSLATIONS[currentLang] && TRANSLATIONS[currentLang][key]) || TRANSLATIONS.it[key] || key;
+  if (params) {
+    Object.keys(params).forEach(k => { str = str.replace('{' + k + '}', params[k]); });
+  }
+  return str;
+}
+
+function applyTranslations() {
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+  });
+  // Update settings language selector
+  const sLang = $('sLang');
+  if (sLang) sLang.value = currentLang;
+}
+
+function changeLanguage(lang) {
+  currentLang = lang;
+  localStorage.setItem(LANG_KEY, lang);
+  applyTranslations();
+  render();
+}
+
+function normalizeSettings(s){
+  return { ...DEFAULT_SETTINGS, ...(s && typeof s === 'object' ? s : {}), rest: Math.max(10, parseInt(s && s.rest) || DEFAULT_SETTINGS.rest) };
+}
+
+function load(){
+  try{
+    const data = JSON.parse(localStorage.getItem(DATA_KEY));
+    if(data && Array.isArray(data.workouts)){
+      data.settings = normalizeSettings(data.settings);
+      return data;
+    }
+    return null;
+  }catch(e){ return null; }
+}
+function save(){ localStorage.setItem(DATA_KEY, JSON.stringify(db)); }
+
+function newWorkout(name){
+  return { name, days: [1,2,3].map(i => ({ name: t('day') + ' ' + i, exercises: [] })) };
+}
+function newExercise(name, sets, reps, load, repsList, rest){
+  return { name, sets: parseInt(sets)||3, reps: reps||'', repsList: repsList||[], load: load||'', rest: rest ?? null, superset: false, doneSets: [] };
+}
+
+// Calculate day progress
+function dayProgress(di){
+  const day = db.workouts[current].days[di];
+  let total = 0, done = 0;
+  day.exercises.forEach(ex => {
+    total += ex.sets;
+    done += ex.doneSets.length;
+  });
+  return { total, done, pct: total > 0 ? Math.round(done/total*100) : 0 };
+}
+
+// ---------- Render ----------
+function render(){
+  const app = $('app');
+  if (!db.workouts.length){
+    app.innerHTML = `
+      <div class="card" style="text-align:center">
+        <p>${t('noWorkouts')}</p>
+        <button class="primary" onclick="openNewWorkout()">${t('addFirstWorkout')}</button>
+      </div>`;
+    return;
+  }
+  current = Math.min(current, db.workouts.length-1);
+  const w = db.workouts[current];
+  currentDay = Math.min(currentDay, w.days.length-1);
+  const day = w.days[currentDay];
+  const prog = dayProgress(currentDay);
+  let html = `
+    <select class="tabs" onchange="current=+this.value; currentDay=0; render()">
+      ${db.workouts.map((wk,i)=>`<option value="${i}" ${i===current?'selected':''}>${esc(wk.name)}</option>`).join('')}
+    </select>
+    <div class="row wrap spread" style="margin-bottom:12px">
+      <button class="small-btn" onclick="openEditWorkout()">${t('rename')}</button>
+      <button class="small-btn" onclick="addDay()">${t('addDay')}</button>
+      <button class="small-btn" onclick="duplicateWorkout()">${t('duplicate')}</button>
+      <button class="danger small-btn" onclick="finishWorkout()">${t('finishWorkout')}</button>
+      <button class="danger small-btn" onclick="deleteWorkout()">${t('delete')}</button>
+    </div>
+    <hr class="divider">
+
+    <select class="tabs" onchange="currentDay=+this.value; render()">
+      ${w.days.map((d,di)=>`<option value="${di}" ${di===currentDay?'selected':''}>${esc(d.name)}</option>`).join('')}
+    </select>
+
+    <div class="day-progress-card">
+      <div class="day-progress-count">${prog.done}/${prog.total} ${t('setsCompleted')} · ${prog.pct}%</div>
+      <div class="day-progress-bar">
+        <div class="day-progress-fill ${prog.pct===100?'complete':''}" style="width:${prog.pct}%"></div>
+      </div>
+    </div>
+
+    <div class="row wrap" style="margin-bottom:12px">
+      <button class="small-btn" onclick="openNewExercise(${currentDay})">${t('addExercise')}</button>
+      <button class="small-btn" onclick="renameDay(${currentDay})">${t('renameDay')}</button>
+      ${w.days.length>1?`<button class="danger small-btn" onclick="deleteDay(${currentDay})">${t('deleteDay')}</button>`:''}
+    </div>`;
+
+  if(!day.exercises.length){
+    html += `<div class="card muted">${t('noExercises')}</div>`;
+  } else {
+    // group consecutive supersets
+    let i = 0;
+    while(i < day.exercises.length){
+      const ex = day.exercises[i];
+      if(ex.superset){
+        let j = i; let group = [];
+        while(j < day.exercises.length && day.exercises[j].superset){ group.push(j); j++; }
+        html += `<div class="exercise superset"><div class="superset-label">${t('superset')}</div>`;
+        group.forEach(gi => { html += exerciseHTML(currentDay, gi); });
+        html += `<div class="row wrap" style="margin-top:6px">
+            <button class="small-btn" onclick="toggleSuperset(${currentDay},${group[0]})">${t('removeFromSuperset')}</button>
+          </div></div>`;
+        i = j;
+      } else {
+        html += `<div class="exercise">${exerciseHTML(currentDay, i)}
+          <div class="row wrap" style="margin-top:6px">
+            <button class="small-btn" onclick="toggleSuperset(${currentDay},${i})">${t('addToSuperset')}</button>
+          </div></div>`;
+        i++;
+      }
+    }
+  }
+  app.innerHTML = html;
+}
+
+function exerciseHTML(di, ei){
+  const ex = getEx(di, ei);
+  const chips = [];
+  for(let s=1; s<=ex.sets; s++){
+    const done = ex.doneSets.includes(s);
+    chips.push(`<div class="set-chip ${done?'done':''}" onclick="toggleSet(${di},${ei},${s})">${done?'✓ ':''}${esc(perSetReps(ex, s))}</div>`);
+  }
+  const restText = ex.rest
+    ? ex.rest + 's'
+    : t('default') + ' (' + db.settings.rest + 's)';
+  return `
+    <div class="row spread">
+      <strong style="flex:1">${esc(ex.name)}</strong>
+      <button class="ghost small-btn" onclick="openEditExercise(${di},${ei})" aria-label="${t('editExerciseAria')}">✏︎</button>
+      <button class="danger small-btn" onclick="deleteExercise(${di},${ei})" aria-label="${t('deleteExerciseAria')}">🗑</button>
+    </div>
+    <div class="muted">${ex.sets} ${t('setsLabel')}${ex.load ? ' · ' + esc(ex.load) + ' kg' : ''} · ${t('restLabel')} ${restText}</div>
+    <div class="sets">${chips.join('')}</div>`;
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function perSetReps(ex, s){
+  const v = ex.repsList && ex.repsList[s-1];
+  return v ? '×' + v : (ex.reps ? '×' + ex.reps : '×—');
+}
+
+// ---------- Workouts ----------
+function openWorkoutDialog(titleKey, presetName){
+  $('wName').value = presetName || '';
+  $('dlgWTitle').textContent = t(titleKey);
+  $('dlgWorkout').showModal();
+}
+function openNewWorkout(){ editW = null; openWorkoutDialog('newWorkout', ''); }
+function openEditWorkout(){ editW = current; openWorkoutDialog('renameWorkoutTitle', db.workouts[current].name); }
+function saveWorkout(){
+  const name = $('wName').value.trim();
+  if(!name) return;
+  if(editW === null){ db.workouts.push(newWorkout(name)); current = db.workouts.length-1; currentDay = 0; }
+  else db.workouts[editW].name = name;
+  persist(); closeDlg('dlgWorkout');
+}
+function duplicateWorkout(){
+  const copy = JSON.parse(JSON.stringify(db.workouts[current]));
+  copy.name += ' ' + t('copy');
+  copy.days.forEach(d => d.exercises.forEach(e => e.doneSets = []));
+  db.workouts.splice(current+1, 0, copy); current++; currentDay = 0;
+  persist();
+}
+function finishWorkout(){
+  if(!db.workouts[current].days.some(d => d.exercises.some(e => e.doneSets.length))) {
+    alert(t('noSetsToReset')); return;
+  }
+  if(!confirm(t('finishWorkoutConfirm'))) return;
+  stopTimer(false);
+  db.workouts[current].days.forEach(d => d.exercises.forEach(e => e.doneSets = []));
+  persist();
+}
+function deleteWorkout(){
+  if(!confirm(t('deleteWorkoutConfirm', { name: db.workouts[current].name }))) return;
+  db.workouts.splice(current,1); current = 0; currentDay = 0; persist();
+}
+
+// ---------- Days ----------
+function addDay(){
+  const d = db.workouts[current].days;
+  d.push({ name: t('day') + ' ' + (d.length+1), exercises: [] });
+  currentDay = d.length-1;
+  persist();
+}
+function renameDay(di){
+  const v = prompt(t('dayNamePrompt'), db.workouts[current].days[di].name);
+  if(v && v.trim()){ db.workouts[current].days[di].name = v.trim(); persist(); }
+}
+function deleteDay(di){
+  if(!confirm(t('deleteDayConfirm'))) return;
+  db.workouts[current].days.splice(di,1);
+  currentDay = Math.min(currentDay, db.workouts[current].days.length-1);
+  persist();
+}
+
+// ---------- Exercises ----------
+function openNewExercise(di){
+  editE = { di, ei: null };
+  ['eName','eReps','eLoad','ePerSet','eRest'].forEach(id => $(id).value = '');
+  $('eSets').value = 4;
+  $('dlgETitle').textContent = t('newExerciseTitle');
+  $('dlgExercise').showModal();
+}
+function openEditExercise(di, ei){
+  editE = { di, ei };
+  const ex = getEx(di, ei);
+  $('eName').value = ex.name;
+  $('eSets').value = ex.sets;
+  $('eReps').value = ex.reps;
+  $('eLoad').value = ex.load;
+  $('ePerSet').value = (ex.repsList && ex.repsList.length) ? ex.repsList.join(',') : '';
+  $('eRest').value = ex.rest ?? '';
+  $('dlgETitle').textContent = t('editExerciseTitle');
+  $('dlgExercise').showModal();
+}
+function saveExercise(){
+  const name = $('eName').value.trim();
+  if(!name) return;
+  const sets = Math.max(1, parseInt($('eSets').value)||1);
+  const reps = $('eReps').value.trim();
+  const load = $('eLoad').value.trim();
+  const repsList = $('ePerSet').value.split(',')
+    .map(v => v.trim()).filter(v => v !== '').slice(0, sets);
+  const restRaw = $('eRest').value;
+  const rest = restRaw ? Math.max(10, parseInt(restRaw)||10) : null;
+  const { di, ei } = editE;
+  const day = db.workouts[current].days[di];
+  if(ei === null){
+    day.exercises.push(newExercise(name, sets, reps, load, repsList, rest));
+  } else {
+    const ex = day.exercises[ei];
+    if(ex.superset){
+      const group = supersetGroup(day.exercises, ei);
+      // Validate sets: must be equal for all exercises in the superset
+      if(sets !== ex.sets){
+        const incompatible = group.some(gi => {
+          if(gi === ei) return false;
+          return day.exercises[gi].sets !== sets;
+        });
+        if(incompatible){
+          alert(t('supersetSetsError'));
+          return;
+        }
+      }
+      // Propagate new rest time to all exercises in the superset
+      group.forEach(gi => { day.exercises[gi].rest = rest; });
+    }
+    Object.assign(ex, { name, sets, reps, load, repsList, rest });
+    ex.doneSets = ex.doneSets.filter(s => s <= sets);
+  }
+  persist(); closeDlg('dlgExercise');
+}
+function deleteExercise(di, ei){
+  const ex = getEx(di, ei);
+  if(!confirm(t('deleteExerciseConfirm', { name: ex.name }))) return;
+  db.workouts[current].days[di].exercises.splice(ei,1);
+  persist();
+}
+function toggleSuperset(di, ei){
+  const ex = getEx(di, ei);
+  const willBeSuperset = !ex.superset;
+  if(willBeSuperset){
+    const day = db.workouts[current].days[di];
+    // Check adjacent exercises already in superset
+    if(ei > 0 && day.exercises[ei-1].superset){
+      const prev = day.exercises[ei-1];
+      if(prev.sets !== ex.sets || prev.rest !== ex.rest){
+        alert(t('supersetSetsRestError'));
+        return;
+      }
+    }
+    if(ei < day.exercises.length - 1 && day.exercises[ei+1].superset){
+      const next = day.exercises[ei+1];
+      if(next.sets !== ex.sets || next.rest !== ex.rest){
+        alert(t('supersetSetsRestError'));
+        return;
+      }
+    }
+  }
+  ex.superset = willBeSuperset;
+  persist();
+}
+function toggleSet(di, ei, s){
+  const ex = getEx(di, ei);
+  const idx = ex.doneSets.indexOf(s);
+  if(idx >= 0){ ex.doneSets.splice(idx,1); persist(); return; }
+  ex.doneSets.push(s);
+  persist();
+  if(ex.superset){
+    // For supersets: the timer only starts when ALL exercises
+    // in the group have completed set s. Otherwise nothing starts.
+    if(supersetGroupComplete(di, ei, s)){
+      const group = supersetGroup(db.workouts[current].days[di].exercises, ei);
+      const rests = group.map(gi => db.workouts[current].days[di].exercises[gi].rest).filter(r => r !== null);
+      const rest = rests.length > 0 ? Math.max(...rests) : db.settings.rest;
+      startTimer(t('supersetCompleted'), rest);
+    }
+  } else {
+    const rest = ex.rest ?? db.settings.rest;
+    startTimer(t('setLabel', { n: s, name: ex.name }), rest);
+  }
+}
+function supersetGroupComplete(di, ei, s){
+  const day = db.workouts[current].days[di];
+  const group = supersetGroup(day.exercises, ei);
+  return group.every(gi => {
+    const e = day.exercises[gi];
+    return e.doneSets.includes(s);
+  });
+}
+function supersetGroup(exercises, ei){
+  if(!exercises[ei].superset) return [ei];
+  const group = [];
+  let i = ei;
+  while(i > 0 && exercises[i-1].superset) i--;
+  while(i < exercises.length && exercises[i].superset){ group.push(i); i++; }
+  return group;
+}
+
+// ---------- Timer ----------
+let timerInt = null, timerEnd = 0, timerTotal = 0;
+function startTimer(label, seconds){
+  stopTimer(false);
+  timerTotal = seconds;
+  timerEnd = Date.now() + seconds*1000;
+  $('timerLabel').textContent = label;
+  $('timerBar').classList.add('active');
+  $('timerBar').classList.remove('finished');
+  tick();
+  timerInt = setInterval(tick, 250);
+  if(navigator.vibrate) navigator.vibrate(100);
+}
+function tick(){
+  const left = Math.max(0, Math.round((timerEnd - Date.now())/1000));
+  $('timerTime').textContent = Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
+  $('timerProg').style.width = (left/timerTotal*100) + '%';
+  if(left <= 0){
+    $('timerBar').classList.add('finished');
+    $('timerLabel').textContent = t('restFinished');
+    $('timerProg').style.width = '0%';
+    if(navigator.vibrate) navigator.vibrate([300,150,300]);
+    clearInterval(timerInt); timerInt = null;
+  }
+}
+function adjustTimer(sec){
+  timerEnd += sec*1000; timerTotal = Math.max(1, timerTotal + sec);
+  if(!timerInt){ timerInt = setInterval(tick, 250); $('timerBar').classList.remove('finished'); }
+  tick();
+}
+function stopTimer(rerender = true){
+  clearInterval(timerInt); timerInt = null;
+  $('timerBar').classList.remove('active');
+  if(rerender) render();
+}
+
+// ---------- Settings ----------
+function openSettings(){
+  $('sRest').value = db.settings.rest;
+  $('sLang').value = currentLang;
+  $('dlgSettings').showModal();
+}
+function saveSettings(){
+  db.settings.rest = Math.max(10, parseInt($('sRest').value)||90);
+  save(); closeDlg('dlgSettings');
+}
+
+// ---------- Backup ----------
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(db,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gym-workout-planner.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importJSON(ev){
+  const f = ev.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const data = JSON.parse(r.result);
+      const isValid = data && Array.isArray(data.workouts) && data.workouts.every(w =>
+        w && typeof w.name === 'string' && Array.isArray(w.days) && w.days.every(d =>
+          d && typeof d.name === 'string' && Array.isArray(d.exercises) && d.exercises.every(e =>
+            e && typeof e.name === 'string' && typeof e.sets === 'number' && Array.isArray(e.doneSets)
+          )
+        )
+      );
+      if(isValid){
+        db = { workouts: data.workouts, settings: normalizeSettings(data.settings) };
+        current = 0; currentDay = 0;
+        save(); render(); alert(t('backupImported'));
+      }
+      else alert(t('invalidFile'));
+    }catch(e){ alert(t('invalidFile')); }
+  };
+  r.readAsText(f);
+  ev.target.value = '';
+}
+
+function closeDlg(id){ $(id).close(); }
+
+// ---------- Init ----------
+applyTranslations();
+
+// Demo data on first launch
+if(!db.workouts.length){
+  const demo = newWorkout(t('demoWorkoutName'));
+  demo.days[0].name = t('demoDay1Name');
+  demo.days[0].exercises.push(
+    newExercise(t('demoExBenchPress'),4,'8-10',''),
+    newExercise(t('demoExSquat'),4,'8-10',''),
+    newExercise(t('demoExLunges'),3,'10-12','')
+  );
+  demo.days[1].name = t('demoDay2Name');
+  demo.days[1].exercises.push(
+    newExercise(t('demoExPullups'),4,'max',''),
+    newExercise(t('demoExRow'),4,'8-10',''),
+    newExercise(t('demoExCurls'),3,'10-12','')
+  );
+  demo.days[2].name = t('demoDay3Name');
+  demo.days[2].exercises.push(
+    newExercise(t('demoExRdl'),4,'8-10',''),
+    newExercise(t('demoExLegPress'),4,'10-12',''),
+    newExercise(t('demoExCalf'),4,'12-15','')
+  );
+  // ready-to-use superset example: Squat + Lunges in Day 1
+  demo.days[0].exercises[1].superset = true;
+  demo.days[0].exercises[2].superset = true;
+  db.workouts.push(demo);
+  save();
+}
+render();
+</script>
+</body>
+</html>
